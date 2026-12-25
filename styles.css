@@ -10,10 +10,12 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; }
+/* 換行：詞不拆開（見 words.js），最後一行不留一個字。 */
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; word-break: keep-all; overflow-wrap: anywhere; line-break: strict; text-wrap: pretty; }
+.clause { display: inline-block; }
 h1, h2, h3, p, ol, ul, fieldset, figure, dl, dd { margin: 0; padding: 0; border: 0; }
 ol, ul { list-style: none; }
-h1 { font-weight: 900; line-height: 1.12; letter-spacing: .01em; word-break: keep-all; overflow-wrap: anywhere; }
+h1 { font-weight: 900; line-height: 1.16; letter-spacing: .01em; } h1, h2, blockquote { text-wrap: balance; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button, a, label, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button, summary { cursor: pointer; }
@@ -26,11 +28,11 @@ main { flex: 1; min-width: 0; outline: none; }
 
 /* 頁首 */
 .masthead { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px clamp(16px, 4vw, 48px); }
-.brand { display: flex; align-items: center; min-height: 48px; min-width: 48px; }
-.brand i { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); } .brand i + i { margin-left: -7px; background: #fff; }
+.homeward { display: inline-flex; gap: 8px; align-items: center; min-height: 48px; padding: 0 18px 0 14px; border-radius: 24px; background: #fff; font-size: 1.1rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.homeward:hover { background: var(--mist); }
 nav { display: flex; gap: 4px; margin-right: -14px; }
-nav a { display: grid; place-items: center; min-height: 48px; padding: 0 16px; border-radius: 24px; font-size: 1.1rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
-nav a:hover { background: rgb(255 255 255 / .35); } nav a[aria-current] { background: #fff; }
+nav :is(a, button) { display: grid; place-items: center; min-height: 48px; padding: 0 16px; border-radius: 24px; font-size: 1.1rem; font-weight: 800; text-decoration: none; white-space: nowrap; border: 0; background: none; }
+nav :is(a, button):hover { background: rgb(255 255 255 / .35); } nav a[aria-current] { background: #fff; }
 
 /* 按鈕 */
 .primary { display: inline-grid; place-items: center; min-height: 64px; padding: 0 40px; border: 0; border-radius: 32px; background: var(--ink); color: #fff; font-size: 1.35rem; font-weight: 900; text-decoration: none; transition: transform .12s; }
@@ -99,7 +101,7 @@ body[data-page="meet"] { position: relative; height: 100dvh; min-height: 480px; 
 .solo .bubble { grid-row: 1; justify-self: stretch; justify-items: center; width: 100%; margin-bottom: 30px; padding: 30px 26px; text-align: center; transform-origin: 50% 100%; } .solo .bubble::before { left: calc(50% - 14px); bottom: -9px; width: 28px; height: 28px; }
 .solo .bubble h1 { font-size: clamp(1.9rem, 8.4vw, 2.6rem); } .solo .bubble .go { justify-content: center; } .solo .bubble .primary { min-width: 150px; min-height: 64px; animation: land .35s ease-out .5s backwards; } .solo .host { width: min(82vw, 47dvh); }
 .friend { width: min(56cqw, 78cqh); } .friend .pebble { animation: land .3s ease-out, inhale 4s ease-in-out infinite; }
-.choose { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px clamp(20px, 6cqw, 72px); } .choose a { display: grid; gap: 12px; justify-items: center; text-decoration: none; } .choose .pebble { width: min(34cqw, 32cqh, 210px); transition: transform .2s; } .choose a:hover .pebble { transform: translateY(-6px) rotate(-3deg); } .choose b { font-size: 1.5rem; font-weight: 900; }
+.choose { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px clamp(20px, 6cqw, 72px); } .choose a { display: grid; gap: 12px; justify-items: center; text-decoration: none; } .choose .pebble { width: min(34cqw, 32cqh, 210px); transition: transform .2s; } .choose a:hover .pebble { transform: translateY(-6px) rotate(-3deg); } .choose b { font-size: 1.5rem; font-weight: 900; line-height: 1.3; } .choose span:not(.pebble) { text-align: center; } .choose small { display: block; font-size: 1rem; font-weight: 600; }
 @keyframes wave { 0%, 60%, 100% { rotate: 0deg; } 15%, 45% { rotate: 9deg; } 30% { rotate: -9deg; } }
 
 /* 做題、對局、回放：一邊是棋盤，一邊是白紙。 */

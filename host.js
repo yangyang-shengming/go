@@ -1,5 +1,4 @@
 // 羊羊老師：說一句話，等人回答。兩站的封面、選單和第零章都用這一份，圖是自己畫的。
-import { soften } from './pebble.js';
 
 const wool = [[70, 92, 21], [76, 66, 23], [97, 46, 24], [124, 38, 25], [150, 48, 23], [168, 68, 23], [172, 94, 20], [104, 66, 18], [128, 62, 18], [148, 72, 14]];
 export function host({ wave = false } = {}) {
@@ -22,6 +21,6 @@ export function meet(main, { say, reply, to, show, more = '', top = '', again = 
   main.className = `meet${show ? '' : ' solo'}`;
   main.innerHTML = `<div class="world" aria-hidden="true"><i class="grid"></i></div><div class="meet-top">${top}</div><div class="meet-show"></div>
     <div class="meet-say">${again ? `<a class="host" href="${again}" aria-label="請羊羊老師再介紹一次">${person}</a>` : `<div class="host">${person}</div>`}
-      <div class="bubble"><h1>${soften(say)}</h1>${reply ? `<div class="go"><a class="primary" href="${to}">${reply}</a>${more}</div>` : ''}</div></div>`;
+      <div class="bubble"><h1>${say}</h1>${reply ? `<div class="go"><a class="primary" href="${to}">${reply}</a>${more}</div>` : ''}</div></div>`;
   return show?.(main.querySelector('.meet-show'));
 }

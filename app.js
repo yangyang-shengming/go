@@ -8,9 +8,10 @@ import { drills, make } from './makers.js';
 import { toSgf } from './sgf.js';
 import * as progress from './progress.js';
 import { hush } from './speak.js';
-import { icons, pebble, scenes, setScene, soften, world } from './pebble.js';
+import { icons, pebble, scenes, setScene, world } from './pebble.js';
 import { meet } from './host.js';
 import { playGame, road } from './journey.js';
+import { watchWords } from './words.js';
 
 const main = document.querySelector('#main'), $ = (selector, root = main) => root.querySelector(selector);
 const data = progress.load();
@@ -52,13 +53,15 @@ function helloPage(k) {
   leave = meet(main, { ...hello[at], to: last ? `#home/${progress.nextPuzzle(data, course)?.lesson.id ?? 1}` : `#hello/${at + 1}` });
 }
 
-// ── 選單：只問一件事。有紀錄了，才多一顆「紀錄」。左上角回到八種棋共用的入口。
+// ── 主頁：問今天想做什麼，順便說上次做到哪裡。有紀錄了，才多一顆「紀錄」。左上角回到八種棋共用的入口。
 const gamesHome = 'https://yangyang-shengming.github.io/board-hub/';
 function menu() {
-  const been = Object.keys(data.puzzles).length || data.games.length;
-  const choices = [['#home/next', BLACK, 'happy', '闖關'], ['#play', WHITE, 'calm', '下棋'], ...(been ? [['#log', BLACK, 'think', '紀錄']] : [])];
+  const solved = Object.keys(data.puzzles).length, next = progress.nextPuzzle(data, course)?.lesson;
+  const choices = [['#home/next', BLACK, 'happy', '闖關', next ? `第 ${next.id} 堂，還有 ${4 - progress.lessonDone(data, next)} 題` : '八堂課都走完了'],
+    ['#play', WHITE, 'calm', '下棋', data.draft?.moves.length ? '上一盤還沒下完' : '找小石頭，或兩個人下'],
+    ...(solved || data.games.length ? [['#log', BLACK, 'think', '紀錄', `做了 ${solved} 題，下了 ${data.games.length} 盤`]] : [])];
   meet(main, { say: '今天想做什麼？', again: '#hello', top: `<a class="back-games" href="${gamesHome}">${icons.back}回到選棋</a>`, show: (host) => {
-    host.innerHTML = `<ul class="choose">${choices.map(([href, color, mood, name]) => `<li><a href="${href}">${pebble(color, { mood })}<b>${name}</b></a></li>`).join('')}</ul>`;
+    host.innerHTML = `<ul class="choose">${choices.map(([href, color, mood, name, what]) => `<li><a href="${href}">${pebble(color, { mood })}<span><b>${name}</b><small>${what}</small></span></a></li>`).join('')}</ul>`;
   } });
 }
 
@@ -74,7 +77,7 @@ function home(asked) {
     const done = lesson && progress.lessonDone(data, lesson);
     setScene($('.world'), scenes[lesson?.id ?? 2]);
     $('.hero').innerHTML = lesson
-      ? `<button type="button" class="which" aria-haspopup="dialog">第 ${lesson.id} 堂</button><h1>${soften(lesson.title)}</h1><div class="go"><a class="primary" href="#${startOf(lesson)}">${done === 4 ? '再玩一次' : done ? '繼續' : '開始'}</a></div>`
+      ? `<button type="button" class="which" aria-haspopup="dialog">第 ${lesson.id} 堂</button><h1>${lesson.title}</h1><div class="go"><a class="primary" href="#${startOf(lesson)}">${done === 4 ? '再玩一次' : done ? '繼續' : '開始'}</a></div>`
       : `<button type="button" class="which" aria-haspopup="dialog">八堂課</button><h1>八堂課<wbr>都走完了</h1><div class="go"><a class="primary" href="#play">下一盤棋</a><a class="quiet" href="#drill">隨便練一題</a></div>`;
     $('.which').onclick = () => dialog.showModal();
   };
@@ -441,4 +444,5 @@ function route() {
   document.body.dataset.page = main.className.split(' ')[0];
 }
 addEventListener('hashchange', () => { if (location.hash === '#main') return; route(); scrollTo(0, 0); });
+watchWords();
 route();

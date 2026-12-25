@@ -13,13 +13,14 @@ export function pebble(color, { mood = 'calm', text = '' } = {}) {
   const [eyes, rest] = faces[mood] ?? faces.calm;
   return `<span class="pebble" data-color="${color}" data-mood="${mood}">${text ? `<b>${text}</b>` : `<svg viewBox="0 0 100 100" aria-hidden="true"><g class="eyes" fill="currentColor">${eyes}</g>${rest}</svg>`}</span>`;
 }
-// 中文標題只在標點後面換行，不把詞切開。
-export const soften = (text) => text.replaceAll(' ', '\u00a0').replace(/[，；。？]/g, '$&<wbr>');
 const glyph = (d) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const icons = {
   close: glyph('M6 6 18 18 M18 6 6 18'), back: glyph('M15 5 8 12 15 19'), next: glyph('M9 5 16 12 9 19'),
   sound: glyph('M4 10v4h3l5 4V6L7 10z M16 9.5q2 2.5 0 5 M18.5 7q4 5 0 10'), full: glyph('M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5'),
   paper: glyph('M6 3h12v18H6z M9.5 9h5 M9.5 13.5h5'), screen: glyph('M3 4.5h18v12H3z M8.5 20.5h7'), board: glyph('M4 4h16v16H4z M4 12h16 M12 4v16'), house: glyph('M3.5 11.5 12 4l8.5 7.5 M6 10v10h12V10'),
+  help: glyph('M8.5 9a3.5 3.5 0 1 1 5.2 3Q12 13 12 15 M12 19.2v.1'), plus: glyph('M12 5v14 M5 12h14'), minus: glyph('M5 12h14'), clock: glyph('M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z M12 7.5V12l3 2'),
+  map: glyph('M4 18.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z M7 18.5h8a3.4 3.4 0 0 0 0-6.8H9a3.4 3.4 0 0 1 0-6.8h7 M16 4.9a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z'), wave: glyph('M12 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M4.5 20q1-6 7.5-6t7.5 6'),
+  print: glyph('M7 8.5V3.5h10v5 M7 17H4V8.5h16V17h-3 M7 13.5h10v7H7z'), open: glyph('M3.5 6h6l2 2.5h9V19h-17z'), child: glyph('M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M9.3 10.5v.8 M14.7 10.5v.8 M8.8 14.6q3.2 3 6.4 0'),
 };
 
 // 每堂課一個畫面。zoom 是放得下幾條線，越小棋子越大。stones 是 [行, 列, 顏色, 表情或手數]，(0, 0) 在正中間。

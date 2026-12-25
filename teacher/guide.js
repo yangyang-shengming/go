@@ -1,7 +1,7 @@
 // 八堂課的備課稿。寫給沒下過圍棋、第一次帶這堂的老師。
-// plan 每一列是 [60 分鐘班, 90 分鐘班, 做什麼, 怎麼帶]。demos 的 moves 由 tests/guide.test.js 用棋規檢查。
+// plan 是 [做什麼, 怎麼帶]，每一段幾分鐘由 deck.js 照時間和人數排。demos 的 moves 由 tests/guide.test.js 用棋規檢查。
 // demos：libs 畫出那一隊的氣；moves 是按「下一步」依序下的棋 [顏色, 列, 行]，null 代表這一步不下。
-const plan = (rows) => rows.map(([title, how], k) => ({ time: [[5, 8], [10, 12], [10, 15], [20, 30], [10, 18], [5, 7]][k], title, how }));
+const plan = (rows) => rows.map(([title, how]) => ({ title, how }));
 
 export const guide = {
   1: {
