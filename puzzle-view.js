@@ -4,6 +4,7 @@ import { choices, explain, isRight, many, moves, setup } from './puzzles.js';
 import { chase } from './solve.js';
 import { createBoard } from './board.js';
 import { canSpeak, speak } from './speak.js';
+import { icons, pebble } from './pebble.js';
 
 const praise = ['對了。', '看到了。', '就是這裡。'];
 
@@ -13,12 +14,12 @@ export function mountPuzzle({ boardHost, panel, puzzle, onSolved, coords = false
   let found = new Set(), misses = 0, hints = 0, done = false, timer = 0, view = state.cells;
 
   panel.innerHTML = `
-    <div class="ask"><h2>${puzzle.prompt}</h2><button type="button" class="round" data-do="speak" aria-label="唸題目" hidden>🔊</button></div>
+    <div class="ask"><h2>${puzzle.prompt}</h2><button type="button" class="round" data-do="speak" aria-label="唸題目" hidden>${icons.sound}</button></div>
     ${choices.has(kind) ? `<div class="choices">${puzzle.options.map((value) => `<button type="button" class="stone-button" data-choice="${value}">${label(value)}</button>`).join('')}</div>` : ''}
-    <p class="say" role="status" aria-live="polite"></p>
-    <div class="actions">
+    <div class="reply"><span class="coach"></span><p class="say" role="status" aria-live="polite"></p></div>
+    <div class="actions quiz">
       ${many.has(kind) ? '<button type="button" class="primary" data-do="check">我找完了</button>' : ''}
-      <button type="button" data-do="hint">給我提示</button>
+      <button type="button" data-do="hint">提示</button>
       ${reveal ? '<button type="button" data-do="reveal">公布答案</button>' : ''}
       <button type="button" data-do="again">重來</button>
     </div>`;
@@ -37,7 +38,11 @@ export function mountPuzzle({ boardHost, panel, puzzle, onSolved, coords = false
     if (kind === 'more') return `多 ${value} 顆`;
     return value ? colorName(value) : '一樣多';
   }
-  function tell(text, tone = '') { say.textContent = text; say.dataset.tone = tone; }
+  function tell(text, tone = '') {
+    say.textContent = text;
+    say.dataset.tone = tone;
+    panel.querySelector('.coach').innerHTML = tone ? pebble(color || BLACK, { mood: tone === 'good' ? 'happy' : 'think' }) : '';
+  }
 
   function draw(extra = {}) {
     const targetMarks = {};

@@ -4,6 +4,7 @@ import { choices, setup } from '../puzzles.js';
 import { mountPuzzle } from '../puzzle-view.js';
 import { createBoard, spotName } from '../board.js';
 import { fromSgf } from '../sgf.js';
+import { icons, soften } from '../pebble.js';
 import { guide } from './guide.js';
 
 const main = document.querySelector('#main'), $ = (selector, root = main) => root.querySelector(selector), $$ = (selector) => [...main.querySelectorAll(selector)];
@@ -29,7 +30,7 @@ function thumb(host, { board, marks = [], answers = [], last = null }) {
 // ── 示範：一步一步走。備課頁和上課頁共用。
 function mountDemo(host, demo, coords = false) {
   const { size, cells: start } = parse(demo.board), steps = demo.moves ?? [];
-  host.innerHTML = `<div class="demo-board"></div>${steps.length ? '<div class="demo-steps"><button type="button" class="round" data-go="-1" aria-label="上一步">◀</button><span aria-live="polite"></span><button type="button" class="round" data-go="1" aria-label="下一步">▶</button></div>' : ''}`;
+  host.innerHTML = `<div class="demo-board"></div>${steps.length ? `<div class="demo-steps"><button type="button" class="round" data-go="-1" aria-label="上一步">${icons.back}</button><span aria-live="polite"></span><button type="button" class="round" data-go="1" aria-label="下一步">${icons.next}</button></div>` : ''}`;
   const board = createBoard($('.demo-board', host), { size, coords });
   let step = 0;
   const show = (still) => {
@@ -53,32 +54,32 @@ function mountDemo(host, demo, coords = false) {
   return { go };
 }
 
-const picker = (id, tail = '') => `<ol class="picker" aria-label="選哪一堂">${course.map((l) => `<li><a href="#${l.id}${tail}" ${l.id === id ? 'aria-current="page"' : ''} title="${l.title}"><b class="chip ${l.id % 2 ? 'black' : 'white'}">${l.id}</b><span>${l.title}</span></a></li>`).join('')}</ol>`;
-
-// ── 備課
-function prep(id) {
+// ── 備課：先看到這一堂和「開始上課」，其他分頁看，一次一頁。
+const parts = {
+  plan: ['流程', (lesson, item, k) => `<div class="tabs" role="group" aria-label="上課長度"><button type="button" data-long="0" aria-pressed="${!prefs.long}">60 分鐘</button><button type="button" data-long="1" aria-pressed="${prefs.long}">90 分鐘</button></div>
+    <div class="fold"><details name="plan"><summary><b class="min">課前</b>先準備好</summary><p><b>下課時，孩子${lesson.can}</b></p>${item.prepare.map((t) => `<p>${t}</p>`).join('')}</details>
+    ${item.plan.map((row) => `<details name="plan"><summary><b class="min">${row.time[k]} 分</b>${row.title}</summary><p>${row.how}</p></details>`).join('')}</div>
+    <p class="note">這份流程還沒有試教過，時間請依你的班級調整。</p>`],
+  demo: ['示範', (lesson, item) => `<div class="demos">${item.demos.map((d) => `<figure><div class="demo"></div><figcaption><h2>${d.title}</h2><p>${d.say}</p>${d.ask ? `<p class="q">${d.ask}</p>` : ''}</figcaption></figure>`).join('')}</div>`],
+  say: ['怎麼說', (lesson, item) => `<h2>開場，照著唸</h2>${item.open.map((t) => `<blockquote>${t}</blockquote>`).join('')}
+    <h2>換一種說法</h2><p class="swap"><s>${item.slip[0]}</s><b>${item.slip[1]}</b></p>
+    <h2>收尾，問這一句</h2><blockquote>${item.close[0]}</blockquote><div class="fold"><details><summary>可以這樣回答</summary><p>${item.close[1]}</p></details></div>`],
+  kids: ['孩子的反應', (lesson, item) => [['孩子卡住了', item.stuck], ['孩子會問', item.ask]].map(([name, list]) => `<h2>${name}</h2><div class="fold">${list.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`).join('')],
+  quiz: ['四題', (lesson) => `<div class="tabs"><button type="button" data-do="answers" aria-pressed="false">顯示答案</button></div>
+    <div class="demos four">${lesson.puzzles.map((p) => `<figure><div class="thumb"></div><figcaption><p><b>${p.id}</b>　${p.prompt}</p><p class="answer" hidden>${answerText(p)}${p.done ? `。${p.done}` : ''}</p></figcaption></figure>`).join('')}</div>
+    <p class="note">做完四題，對局玩「${lesson.game.name}」。學生站的「下棋」可以選一樣的玩法。</p>`],
+  story: ['故事', (lesson, item) => `<h2>${item.story.title}</h2><p class="story">${item.story.text}</p><p class="q">${item.story.ask}</p><p class="note">${item.story.kind}，出處：${item.story.source}。還沒有逐字核對原文，正式使用前請再查一次。</p>`],
+};
+function prep(id, part = 'plan') {
+  if (!parts[part]) part = 'plan';
   const lesson = course[id - 1], item = guide[id], k = prefs.long ? 1 : 0;
   main.className = 'prep';
-  main.innerHTML = `${picker(id)}
-    <article>
-      <header class="head"><h1>第 ${id} 堂　${lesson.title}</h1><p class="line">${item.line}</p>
-        <p>下課時，孩子${lesson.can}</p>
-        <div class="actions"><a class="primary" href="#${id}/live">開始上課</a><button type="button" data-do="print">印帶課單</button></div></header>
-      <section><div class="row"><h2>這堂怎麼走</h2><div class="tabs" role="group" aria-label="上課長度"><button type="button" data-long="0" aria-pressed="${!prefs.long}">60 分鐘</button><button type="button" data-long="1" aria-pressed="${prefs.long}">90 分鐘</button></div></div>
-        <ol class="plan">${item.plan.map((row) => `<li><b>${row.time[k]}<small> 分</small></b><div><strong>${row.title}</strong><p>${row.how}</p></div></li>`).join('')}</ol>
-        <p class="note">這份流程還沒有試教過，時間請依你的班級調整。</p></section>
-      <section><h2>課前準備</h2><ul class="dots">${item.prepare.map((t) => `<li>${t}</li>`).join('')}</ul></section>
-      <section><h2>第一次教這堂，先看這幾個棋盤</h2><div class="demos">${item.demos.map((d) => `<figure><div class="demo"></div><figcaption><strong>${d.title}</strong><p>${d.say}</p>${d.ask ? `<p class="q">問：${d.ask}</p>` : ''}</figcaption></figure>`).join('')}</div></section>
-      <section><h2>照著唸的開場</h2>${item.open.map((t) => `<blockquote>${t}</blockquote>`).join('')}</section>
-      <section class="two"><div><h2>孩子會問</h2><dl>${item.ask.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></div>
-        <div><h2>孩子卡住的時候</h2><dl>${item.stuck.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></div></section>
-      <section><h2>換一種說法</h2><p class="swap"><s>${item.slip[0]}</s><b>${item.slip[1]}</b></p></section>
-      <section><div class="row"><h2>這堂的四題</h2><button type="button" class="stone-button" data-do="answers" aria-pressed="false">顯示答案</button></div>
-        <div class="demos four">${lesson.puzzles.map((p) => `<figure><div class="thumb"></div><figcaption><strong>${p.id}</strong><p>${p.prompt}</p><p class="answer" hidden>${answerText(p)}${p.done ? `。${p.done}` : ''}</p></figcaption></figure>`).join('')}</div></section>
-      <section><h2>這堂的對局</h2><p>${lesson.game.name}。學生站的「下棋」可以選一樣的玩法。</p></section>
-      <section><h2>故事　${item.story.title}</h2><p class="story">${item.story.text}</p><p class="q">問：${item.story.ask}</p><p class="note">${item.story.kind}，出處：${item.story.source}。還沒有逐字核對原文，正式使用前請再查一次。</p></section>
-      <section><h2>收尾</h2><p class="q">${item.close[0]}</p><p>${item.close[1]}</p></section>
-    </article>${sheet(lesson, item, k)}`;
+  main.innerHTML = `<header class="head"><ol class="trail" aria-label="選哪一堂">${course.map((l) => `<li><a href="#${l.id}${part === 'plan' ? '' : `/${part}`}" data-color="${l.id % 2 ? 1 : 2}" ${l.id === id ? 'aria-current="page"' : ''} title="${l.title}" aria-label="第 ${l.id} 堂 ${l.title}"><b>${l.id}</b></a></li>`).join('')}</ol>
+      <h1>${soften(lesson.title)}</h1><p class="line">${soften(item.line)}</p>
+      <div class="go"><a class="primary" href="#${id}/live">開始上課</a><button type="button" class="quiet" data-do="print">印帶課單</button></div></header>
+    <div class="sheet-box"><nav class="parts" aria-label="備課內容">${Object.entries(parts).map(([key, [name]]) => `<a href="#${id}/${key}" ${key === part ? 'aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
+      <article class="part part-${part}">${parts[part][1](lesson, item, k)}</article></div>${sheet(lesson, item, k)}`;
+  $('.parts [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
   $$('.demo').forEach((host, n) => mountDemo(host, item.demos[n]));
   const drawThumbs = (selector, open) => $$(selector).forEach((host, n) => {
     const p = lesson.puzzles[n], s = setup(p);
@@ -90,7 +91,7 @@ function prep(id) {
   drawThumbs('.sheet-board', true);
   main.onclick = ({ target }) => {
     const button = target.closest('button');
-    if (button?.dataset.long) { prefs.long = button.dataset.long === '1'; keep(); const y = scrollY; prep(id); scrollTo(0, y); }
+    if (button?.dataset.long) { prefs.long = button.dataset.long === '1'; keep(); const y = scrollY; prep(id, part); scrollTo(0, y); }
     if (button?.dataset.do === 'print') print();
     if (button?.dataset.do === 'answers') {
       const open = button.getAttribute('aria-pressed') !== 'true';
@@ -132,18 +133,20 @@ function live(id, at = 0) {
   at = Math.min(slides.length - 1, Math.max(0, at));
   main.className = 'live';
   main.innerHTML = `<div class="slide"></div>
-    <div class="bar"><button type="button" class="round" data-turn="-1" aria-label="上一頁" ${at ? '' : 'disabled'}>◀</button>
-      <ol>${slides.map((s, k) => `<li><a href="#${id}/live/${k}" ${k === at ? 'aria-current="step"' : ''}>${s.name}</a></li>`).join('')}</ol>
-      <button type="button" class="round" data-turn="1" aria-label="下一頁" ${at === slides.length - 1 ? 'disabled' : ''}>▶</button>
-      <button type="button" class="stone-button" data-full>全螢幕</button><a class="plain" href="#${id}">回備課</a></div>`;
+    <div class="bar"><a class="close" href="#${id}" aria-label="回備課">${icons.close}</a>
+      <ol>${slides.map((s, k) => `<li><a href="#${id}/live/${k}" ${k === at ? 'aria-current="step"' : ''} class="${k < at ? 'past' : ''}" title="${s.name}" aria-label="${s.name}"></a></li>`).join('')}</ol><b class="name">${slides[at].name}</b>
+      <button type="button" class="round" data-full aria-label="全螢幕">${icons.full}</button>
+      <button type="button" class="round" data-turn="-1" aria-label="上一步" ${at ? '' : 'disabled'}>${icons.back}</button>
+      <button type="button" class="round go-next" data-turn="1" aria-label="下一步" ${at === slides.length - 1 ? 'disabled' : ''}>${icons.next}</button></div>`;
   const slide = slides[at].draw($('.slide')) ?? {};
-  $('.bar [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
   const turn = (by) => { const to = at + by; if (to >= 0 && to < slides.length) location.hash = `#${id}/live/${to}`; };
   main.onclick = ({ target }) => {
-    if (target.dataset.turn) turn(Number(target.dataset.turn));
+    const by = Number(target.dataset.turn);
+    // 示範還有下一步就先走步驟，走完才翻頁。簡報筆也一樣。
+    if (by && !slide.go?.(by)) turn(by);
     if (target.dataset.full !== undefined) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }
   };
-  // 簡報筆送的是 PageDown。示範還有下一步就先走步驟，走完才翻頁。
+  // 簡報筆送的是 PageDown。
   const onKey = (event) => {
     if (event.target.closest?.('input, textarea, .goban')) return;
     const by = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
@@ -156,7 +159,7 @@ function live(id, at = 0) {
 }
 
 function timer(host, lesson, minutes) {
-  host.innerHTML = `<div class="big"><p class="where">兩人對下</p><h1>${lesson.game.name}</h1><p class="clock" role="timer">${minutes}:00</p><div class="actions"><button type="button" class="primary" data-clock="run">開始計時</button><button type="button" data-clock="more">加 5 分鐘</button><button type="button" data-clock="reset">重來</button></div><p>開始前敬禮。下完再敬禮，換人先下。</p></div>`;
+  host.innerHTML = `<div class="big"><p class="where">兩人對下</p><h1>${lesson.game.name}</h1><p class="clock" role="timer">${minutes}:00</p><div class="actions"><button type="button" class="primary" data-clock="run">開始計時</button><button type="button" data-clock="more">加 5 分鐘</button><button type="button" data-clock="reset">重來</button></div><p class="small">開始前敬禮。下完再敬禮，換人先下。</p></div>`;
   let left = minutes * 60, until = 0, tick = 0;
   const show = () => { if (until) left = Math.max(0, Math.round((until - Date.now()) / 1000)); $('.clock', host).textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '時間到'; $('[data-clock="run"]', host).textContent = until ? '暫停' : '開始計時'; if (until && !left) stop(); };
   const stop = () => { clearInterval(tick); until = 0; if ($('.clock', host)) $('[data-clock="run"]', host).textContent = '開始計時'; };
@@ -175,14 +178,14 @@ let table = { size: 9, cells: null, brush: 'turn', turn: BLACK, past: [], coords
 function boardPage() {
   table.cells ??= new Array(table.size ** 2).fill(EMPTY);
   main.className = 'desk table';
-  main.innerHTML = `<div class="board-host"></div><div class="task"><h1>示範棋盤</h1>
-    <div class="tabs" role="group" aria-label="點棋盤會放什麼">${[['turn', '黑白輪流'], ['1', '只放黑棋'], ['2', '只放白棋'], ['0', '拿走棋子']].map(([k, t]) => `<button type="button" data-brush="${k}">${t}</button>`).join('')}</div>
+  main.innerHTML = `<div class="board-host"></div><div class="task"><div class="top"><a class="close" href="#${current}" aria-label="回備課">${icons.close}</a></div>
+    <div class="brushes" role="group" aria-label="點棋盤會放什麼">${[['turn', '輪流'], ['1', '黑棋'], ['2', '白棋'], ['0', '拿走']].map(([k, t]) => `<button type="button" data-brush="${k}"><i></i>${t}</button>`).join('')}</div>
     <p class="say" role="status" aria-live="polite"></p>
-    <div class="actions"><button type="button" data-do="undo">退回一步</button><button type="button" data-do="clear">清空</button><button type="button" data-do="breath">看氣</button><button type="button" data-do="danger">找叫吃</button><button type="button" data-do="count">數一數</button></div>
-    <div class="replay" hidden><div class="scrub"><button type="button" class="round" data-step="-1" aria-label="上一手">◀</button><input type="range" min="0" aria-label="第幾手"><button type="button" class="round" data-step="1" aria-label="下一手">▶</button></div><p class="kid"></p></div>
-    <label>棋盤大小 <select>${[5, 7, 9, 13, 19].map((n) => `<option ${n === table.size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label>從課程題擺一個盤面 <select data-load><option value="">選一題</option>${course.map((l) => `<optgroup label="第 ${l.id} 堂　${l.title}">${l.puzzles.filter((p) => p.kind !== 'open').map((p) => `<option>${p.id}</option>`).join('')}</optgroup>`).join('')}</select></label>
-    <div class="actions"><label class="file">打開孩子的棋譜（.sgf）<input type="file" accept=".sgf"></label></div></div>`;
+    <div class="replay" hidden><div class="scrub"><button type="button" class="round" data-step="-1" aria-label="上一手">${icons.back}</button><input type="range" min="0" aria-label="第幾手"><button type="button" class="round" data-step="1" aria-label="下一手">${icons.next}</button></div><p class="kid"></p></div>
+    <div class="actions"><button type="button" data-do="breath">看氣</button><button type="button" data-do="danger">找叫吃</button><button type="button" data-do="count">數一數</button><button type="button" data-do="undo">退回</button><button type="button" data-do="clear">清空</button></div>
+    <details><summary>換棋盤、擺題目、開棋譜</summary><div class="more"><label>棋盤大小 <select>${[5, 7, 9, 13, 19].map((n) => `<option ${n === table.size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>擺課程題 <select data-load><option value="">選一題</option>${course.map((l) => `<optgroup label="第 ${l.id} 堂　${l.title}">${l.puzzles.filter((p) => p.kind !== 'open').map((p) => `<option>${p.id}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="file">打開孩子的棋譜（.sgf）<input type="file" accept=".sgf"></label></div></details></div>`;
   let board, looking = null, record = null, step = 0;
   const say = (text, tone = '') => { $('.say').textContent = text; $('.say').dataset.tone = tone; };
   const build = () => { board = createBoard($('.board-host'), { size: table.size, coords: true, onPoint: tap }); draw(true); };
@@ -276,12 +279,11 @@ function route() {
   const [page, mode, at] = location.hash.slice(1).split('/');
   const id = Number(page);
   if (page === 'board') boardPage();
-  else { current = course[id - 1] ? id : current; if (mode === 'live') live(current, Number(at) || 0); else prep(current); }
+  else { current = course[id - 1] ? id : current; if (mode === 'live') live(current, Number(at) || 0); else prep(current, mode); }
   const nav = page === 'board' ? 'board' : mode === 'live' ? 'live' : 'prep';
   document.body.dataset.page = nav;
   document.querySelector('[data-nav="prep"]').href = `#${current}`;
-  document.querySelector('[data-nav="live"]').href = `#${current}/live`;
   document.querySelectorAll('[data-nav]').forEach((link) => { if (link.dataset.nav === nav) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
 }
-addEventListener('hashchange', () => { if (location.hash === '#main') return; const live = document.body.dataset.page === 'live'; route(); if (!live) scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (location.hash === '#main') return; const before = `${document.body.dataset.page}${current}`; route(); if (before !== `${document.body.dataset.page}${current}`) scrollTo(0, 0); });
 route();
