@@ -1,0 +1,287 @@
+import { BLACK, EMPTY, PASS, Game, colorName, count, groupAt, groups, parse, place } from '../rules.js';
+import { course } from '../course.js';
+import { choices, setup } from '../puzzles.js';
+import { mountPuzzle } from '../puzzle-view.js';
+import { createBoard, spotName } from '../board.js';
+import { fromSgf } from '../sgf.js';
+import { guide } from './guide.js';
+
+const main = document.querySelector('#main'), $ = (selector, root = main) => root.querySelector(selector), $$ = (selector) => [...main.querySelectorAll(selector)];
+const PREFS = 'go-explorers/teacher/v1';
+let prefs = { long: false };
+try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch { /* 沒有存過 */ }
+const keep = () => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* 不能存也照常用 */ } };
+let leave = null, current = 1;
+
+function answerText(puzzle) {
+  const { answers, size, cells } = setup(puzzle);
+  if (puzzle.kind === 'open') return '沒有標準答案，請孩子說理由';
+  if (puzzle.kind === 'more') return `多 ${answers[0]} 顆`;
+  if (puzzle.kind === 'winner') { const { sum } = count(cells, size); return `${colorName(answers[0])}（黑 ${sum[1]}，白 ${sum[2]}）`; }
+  return answers.map((i) => spotName(i, size)).join('、');
+}
+
+function thumb(host, { board, marks = [], answers = [], last = null }) {
+  const { size, cells } = parse(board);
+  createBoard(host, { size, small: true }).render({ cells, last, still: true, marks: { ...Object.fromEntries(answers.map((i) => [i, 'found'])), ...Object.fromEntries(marks.map((i) => [i, 'target'])) } });
+}
+
+// ── 示範：一步一步走。備課頁和上課頁共用。
+function mountDemo(host, demo, coords = false) {
+  const { size, cells: start } = parse(demo.board), steps = demo.moves ?? [];
+  host.innerHTML = `<div class="demo-board"></div>${steps.length ? '<div class="demo-steps"><button type="button" class="round" data-go="-1" aria-label="上一步">◀</button><span aria-live="polite"></span><button type="button" class="round" data-go="1" aria-label="下一步">▶</button></div>' : ''}`;
+  const board = createBoard($('.demo-board', host), { size, coords });
+  let step = 0;
+  const show = (still) => {
+    let cells = start, last = null, taken = 0;
+    for (const move of steps.slice(0, step)) {
+      if (!move) { last = null; taken = 0; continue; }
+      const next = place(cells, size, move[1] * size + move[2], move[0]);
+      cells = next.cells; last = move[1] * size + move[2]; taken = next.captured.length;
+    }
+    const breath = (demo.libs ?? []).map(([r, c]) => r * size + c).filter((i) => cells[i]).map((i) => groupAt(cells, size, i));
+    board.render({ cells, last, still, breath, owner: demo.owner ? count(cells, size).owner : null, marks: Object.fromEntries((demo.marks ?? []).map(([r, c]) => [r * size + c, 'show'])) });
+    if (!steps.length) return;
+    const move = steps[step - 1];
+    $('.demo-steps span', host).textContent = !step ? `共 ${steps.length} 步` : `第 ${step} 步　${move ? colorName(move[0]) + (taken ? `，吃了 ${taken} 顆` : '') : '這一手不下'}`;
+    $('[data-go="-1"]', host).disabled = !step;
+    $('[data-go="1"]', host).disabled = step === steps.length;
+  };
+  const go = (by) => { const to = step + by; if (to < 0 || to > steps.length) return false; step = to; show(false); return true; };
+  host.addEventListener('click', ({ target }) => { if (target.dataset.go) go(Number(target.dataset.go)); });
+  show(true);
+  return { go };
+}
+
+const picker = (id, tail = '') => `<ol class="picker" aria-label="選哪一堂">${course.map((l) => `<li><a href="#${l.id}${tail}" ${l.id === id ? 'aria-current="page"' : ''} title="${l.title}"><b class="chip ${l.id % 2 ? 'black' : 'white'}">${l.id}</b><span>${l.title}</span></a></li>`).join('')}</ol>`;
+
+// ── 備課
+function prep(id) {
+  const lesson = course[id - 1], item = guide[id], k = prefs.long ? 1 : 0;
+  main.className = 'prep';
+  main.innerHTML = `${picker(id)}
+    <article>
+      <header class="head"><h1>第 ${id} 堂　${lesson.title}</h1><p class="line">${item.line}</p>
+        <p>下課時，孩子${lesson.can}</p>
+        <div class="actions"><a class="primary" href="#${id}/live">開始上課</a><button type="button" data-do="print">印帶課單</button></div></header>
+      <section><div class="row"><h2>這堂怎麼走</h2><div class="tabs" role="group" aria-label="上課長度"><button type="button" data-long="0" aria-pressed="${!prefs.long}">60 分鐘</button><button type="button" data-long="1" aria-pressed="${prefs.long}">90 分鐘</button></div></div>
+        <ol class="plan">${item.plan.map((row) => `<li><b>${row.time[k]}<small> 分</small></b><div><strong>${row.title}</strong><p>${row.how}</p></div></li>`).join('')}</ol>
+        <p class="note">這份流程還沒有試教過，時間請依你的班級調整。</p></section>
+      <section><h2>課前準備</h2><ul class="dots">${item.prepare.map((t) => `<li>${t}</li>`).join('')}</ul></section>
+      <section><h2>第一次教這堂，先看這幾個棋盤</h2><div class="demos">${item.demos.map((d) => `<figure><div class="demo"></div><figcaption><strong>${d.title}</strong><p>${d.say}</p>${d.ask ? `<p class="q">問：${d.ask}</p>` : ''}</figcaption></figure>`).join('')}</div></section>
+      <section><h2>照著唸的開場</h2>${item.open.map((t) => `<blockquote>${t}</blockquote>`).join('')}</section>
+      <section class="two"><div><h2>孩子會問</h2><dl>${item.ask.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></div>
+        <div><h2>孩子卡住的時候</h2><dl>${item.stuck.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></div></section>
+      <section><h2>換一種說法</h2><p class="swap"><s>${item.slip[0]}</s><b>${item.slip[1]}</b></p></section>
+      <section><div class="row"><h2>這堂的四題</h2><button type="button" class="stone-button" data-do="answers" aria-pressed="false">顯示答案</button></div>
+        <div class="demos four">${lesson.puzzles.map((p) => `<figure><div class="thumb"></div><figcaption><strong>${p.id}</strong><p>${p.prompt}</p><p class="answer" hidden>${answerText(p)}${p.done ? `。${p.done}` : ''}</p></figcaption></figure>`).join('')}</div></section>
+      <section><h2>這堂的對局</h2><p>${lesson.game.name}。學生站的「下棋」可以選一樣的玩法。</p></section>
+      <section><h2>故事　${item.story.title}</h2><p class="story">${item.story.text}</p><p class="q">問：${item.story.ask}</p><p class="note">${item.story.kind}，出處：${item.story.source}。還沒有逐字核對原文，正式使用前請再查一次。</p></section>
+      <section><h2>收尾</h2><p class="q">${item.close[0]}</p><p>${item.close[1]}</p></section>
+    </article>${sheet(lesson, item, k)}`;
+  $$('.demo').forEach((host, n) => mountDemo(host, item.demos[n]));
+  const drawThumbs = (selector, open) => $$(selector).forEach((host, n) => {
+    const p = lesson.puzzles[n], s = setup(p);
+    if (p.kind === 'open') return thumb(host, { board: p.board });
+    const rows = Array.from({ length: s.size }, (_, r) => s.cells.slice(r * s.size, (r + 1) * s.size).map((v) => '.xo'[v]).join(''));
+    thumb(host, { board: rows, marks: s.marks, last: s.last, answers: open && !choices.has(p.kind) ? s.answers.filter((i) => !s.marks.includes(i)) : [] });
+  });
+  drawThumbs('.thumb', false);
+  drawThumbs('.sheet-board', true);
+  main.onclick = ({ target }) => {
+    const button = target.closest('button');
+    if (button?.dataset.long) { prefs.long = button.dataset.long === '1'; keep(); const y = scrollY; prep(id); scrollTo(0, y); }
+    if (button?.dataset.do === 'print') print();
+    if (button?.dataset.do === 'answers') {
+      const open = button.getAttribute('aria-pressed') !== 'true';
+      button.setAttribute('aria-pressed', open);
+      button.textContent = open ? '收起答案' : '顯示答案';
+      $$('.answer').forEach((p) => { p.hidden = !open; });
+      drawThumbs('.thumb', open);
+    }
+  };
+}
+
+// 只有列印才看得到的 A4 帶課單。
+function sheet(lesson, item, k) {
+  return `<div class="sheet"><h1>第 ${lesson.id} 堂　${lesson.title}</h1><p><b>一句話：</b>${item.line}</p>
+    <table><tbody>${item.plan.map((row) => `<tr><th>${row.time[k]} 分</th><td><b>${row.title}</b>　${row.how}</td></tr>`).join('')}</tbody></table>
+    <div class="sheet-cols"><div><h2>開場</h2>${item.open.map((t) => `<p>${t}</p>`).join('')}<h2>卡住的時候</h2>${item.stuck.map(([q, a]) => `<p><b>${q}</b>：${a}</p>`).join('')}</div>
+    <div><h2>四題的答案</h2><div class="sheet-boards">${lesson.puzzles.map((p) => `<div><div class="sheet-board"></div><p><b>${p.id}</b> ${answerText(p)}</p></div>`).join('')}</div></div></div>
+    <h2>收尾</h2><p>${item.close[0]}　${item.close[1]}</p><p><b>對局：</b>${lesson.game.name}</p><h2>故事　${item.story.title}</h2><p>${item.story.text}</p><p><b>問：</b>${item.story.ask}（${item.story.kind}，${item.story.source}）</p></div>`;
+}
+
+// ── 上課：一頁一件事，投影用。
+function live(id, at = 0) {
+  const lesson = course[id - 1], item = guide[id], minutes = item.plan[3].time[prefs.long ? 1 : 0];
+  const slides = [
+    { name: '開場', draw: (host) => { host.innerHTML = `<div class="big"><p class="where">第 ${id} 堂</p><h1>${lesson.title}</h1>${item.open.map((t) => `<p>${t}</p>`).join('')}</div>`; } },
+    ...item.demos.map((demo) => ({ name: demo.title, draw(host) {
+      host.innerHTML = `<div class="stage"></div><div class="talk"><h1>${demo.title}</h1><p>${demo.say}</p>${demo.ask ? `<p class="q">${demo.ask}</p>` : ''}</div>`;
+      return mountDemo($('.stage', host), demo, true);
+    } })),
+    ...lesson.puzzles.map((puzzle) => ({ name: puzzle.id, draw(host) {
+      host.innerHTML = `<div class="stage"></div><div class="talk"><p class="where">${puzzle.id}</p><div class="panel"></div></div>`;
+      const mounted = mountPuzzle({ boardHost: $('.stage', host), panel: $('.panel', host), puzzle, coords: true, reveal: true });
+      return { stop: () => mounted.destroy() };
+    } })),
+    { name: '對局', draw: (host) => timer(host, lesson, minutes) },
+    { name: '故事', draw: (host) => { host.innerHTML = `<div class="big left"><p class="where">${item.story.kind}</p><h1>${item.story.title}</h1><p>${item.story.text}</p><p class="q">${item.story.ask}</p></div>`; } },
+    { name: '收尾', draw: (host) => { host.innerHTML = `<div class="big"><h1>${item.close[0]}</h1><button type="button" class="stone-button">看看我們怎麼說</button><p class="closing" hidden>${item.close[1]}</p></div>`; $('.big button', host).onclick = (event) => { event.target.hidden = true; $('.closing', host).hidden = false; }; } },
+  ];
+  at = Math.min(slides.length - 1, Math.max(0, at));
+  main.className = 'live';
+  main.innerHTML = `<div class="slide"></div>
+    <div class="bar"><button type="button" class="round" data-turn="-1" aria-label="上一頁" ${at ? '' : 'disabled'}>◀</button>
+      <ol>${slides.map((s, k) => `<li><a href="#${id}/live/${k}" ${k === at ? 'aria-current="step"' : ''}>${s.name}</a></li>`).join('')}</ol>
+      <button type="button" class="round" data-turn="1" aria-label="下一頁" ${at === slides.length - 1 ? 'disabled' : ''}>▶</button>
+      <button type="button" class="stone-button" data-full>全螢幕</button><a class="plain" href="#${id}">回備課</a></div>`;
+  const slide = slides[at].draw($('.slide')) ?? {};
+  $('.bar [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
+  const turn = (by) => { const to = at + by; if (to >= 0 && to < slides.length) location.hash = `#${id}/live/${to}`; };
+  main.onclick = ({ target }) => {
+    if (target.dataset.turn) turn(Number(target.dataset.turn));
+    if (target.dataset.full !== undefined) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }
+  };
+  // 簡報筆送的是 PageDown。示範還有下一步就先走步驟，走完才翻頁。
+  const onKey = (event) => {
+    if (event.target.closest?.('input, textarea, .goban')) return;
+    const by = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    if (!slide.go?.(by)) turn(by);
+  };
+  document.addEventListener('keydown', onKey);
+  leave = () => { document.removeEventListener('keydown', onKey); slide.stop?.(); };
+}
+
+function timer(host, lesson, minutes) {
+  host.innerHTML = `<div class="big"><p class="where">兩人對下</p><h1>${lesson.game.name}</h1><p class="clock" role="timer">${minutes}:00</p><div class="actions"><button type="button" class="primary" data-clock="run">開始計時</button><button type="button" data-clock="more">加 5 分鐘</button><button type="button" data-clock="reset">重來</button></div><p>開始前敬禮。下完再敬禮，換人先下。</p></div>`;
+  let left = minutes * 60, until = 0, tick = 0;
+  const show = () => { if (until) left = Math.max(0, Math.round((until - Date.now()) / 1000)); $('.clock', host).textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '時間到'; $('[data-clock="run"]', host).textContent = until ? '暫停' : '開始計時'; if (until && !left) stop(); };
+  const stop = () => { clearInterval(tick); until = 0; if ($('.clock', host)) $('[data-clock="run"]', host).textContent = '開始計時'; };
+  host.onclick = ({ target }) => {
+    const action = target.dataset.clock;
+    if (action === 'run') { if (until) { show(); stop(); } else if (left) { until = Date.now() + left * 1000; tick = setInterval(show, 250); } }
+    if (action === 'more') { left += 300; if (until) until += 300000; }
+    if (action === 'reset') { stop(); left = minutes * 60; }
+    if (action) show();
+  };
+  return { stop };
+}
+
+// ── 示範棋盤：老師自由擺，也可以打開孩子的棋譜。
+let table = { size: 9, cells: null, brush: 'turn', turn: BLACK, past: [], coords: true, show: '' };
+function boardPage() {
+  table.cells ??= new Array(table.size ** 2).fill(EMPTY);
+  main.className = 'desk table';
+  main.innerHTML = `<div class="board-host"></div><div class="task"><h1>示範棋盤</h1>
+    <div class="tabs" role="group" aria-label="點棋盤會放什麼">${[['turn', '黑白輪流'], ['1', '只放黑棋'], ['2', '只放白棋'], ['0', '拿走棋子']].map(([k, t]) => `<button type="button" data-brush="${k}">${t}</button>`).join('')}</div>
+    <p class="say" role="status" aria-live="polite"></p>
+    <div class="actions"><button type="button" data-do="undo">退回一步</button><button type="button" data-do="clear">清空</button><button type="button" data-do="breath">看氣</button><button type="button" data-do="danger">找叫吃</button><button type="button" data-do="count">數一數</button></div>
+    <div class="replay" hidden><div class="scrub"><button type="button" class="round" data-step="-1" aria-label="上一手">◀</button><input type="range" min="0" aria-label="第幾手"><button type="button" class="round" data-step="1" aria-label="下一手">▶</button></div><p class="kid"></p></div>
+    <label>棋盤大小 <select>${[5, 7, 9, 13, 19].map((n) => `<option ${n === table.size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>從課程題擺一個盤面 <select data-load><option value="">選一題</option>${course.map((l) => `<optgroup label="第 ${l.id} 堂　${l.title}">${l.puzzles.filter((p) => p.kind !== 'open').map((p) => `<option>${p.id}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div class="actions"><label class="file">打開孩子的棋譜（.sgf）<input type="file" accept=".sgf"></label></div></div>`;
+  let board, looking = null, record = null, step = 0;
+  const say = (text, tone = '') => { $('.say').textContent = text; $('.say').dataset.tone = tone; };
+  const build = () => { board = createBoard($('.board-host'), { size: table.size, coords: true, onPoint: tap }); draw(true); };
+  const push = () => { table.past.push({ cells: table.cells, turn: table.turn, last: table.last }); if (table.past.length > 300) table.past.shift(); };
+  const turnNow = () => (table.brush === 'turn' ? table.turn : Number(table.brush));
+
+  function draw(still = false) {
+    const { size, cells } = table, danger = table.show === 'danger' ? groups(cells, size).filter((g) => g.libs.length === 1).flatMap((g) => g.stones) : [];
+    board.render({ cells, last: table.last ?? null, still, turn: turnNow(), breath: looking !== null && cells[looking] ? [groupAt(cells, size, looking)] : [], owner: table.show === 'count' ? count(cells, size).owner : null, marks: Object.fromEntries(danger.map((i) => [i, 'danger'])) });
+    $$('[data-brush]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.brush === table.brush));
+    ['breath', 'danger', 'count'].forEach((k) => $(`[data-do="${k}"]`).setAttribute('aria-pressed', table.show === k));
+    $('[data-do="undo"]').disabled = !table.past.length;
+    if (table.show === 'count') { const t = count(cells, size); say(`黑棋 ${t.stones[1]} 顆加 ${t.land[1]} 個空點，共 ${t.sum[1]}。白棋 ${t.stones[2]} 顆加 ${t.land[2]} 個空點，共 ${t.sum[2]}。`); }
+  }
+  function tap(i) {
+    const { size, cells } = table;
+    if (table.show === 'breath' && cells[i]) { looking = i; const g = groupAt(cells, size, i); say(`這一隊有 ${g.stones.length} 顆棋子，${g.libs.length} 口氣。`); return draw(); }
+    if (table.brush === '0') { if (!cells[i]) return; push(); table.cells = cells.with(i, EMPTY); table.last = null; return draw(); }
+    if (cells[i]) return say('這裡已經有棋子了。要拿走的話，先選「拿走棋子」。', 'watch');
+    const color = turnNow(), next = place(cells, size, i, color);
+    if (!next.ok) return say(`${colorName(color)}放在 ${spotName(i, size)} 一口氣也沒有，不能下。`, 'watch');
+    if (table.brush === 'turn' && next.cells.join('') === table.past.at(-1)?.cells.join('')) return say('這是打劫，不能馬上搶回來。', 'watch');
+    push();
+    table.cells = next.cells; table.last = i; table.turn = 3 - color;
+    say(next.captured.length ? `${colorName(color)}吃了 ${next.captured.length} 顆。` : table.brush === 'turn' ? `輪到${colorName(table.turn)}。` : '');
+    draw();
+  }
+  function reset(size, cells = new Array(size * size).fill(EMPTY), turn = BLACK) {
+    Object.assign(table, { size, cells, turn, past: [], last: null, show: '' });
+    looking = null;
+    build();
+  }
+  function showStep(to) {
+    step = Math.min(record.moves.length, Math.max(0, to));
+    let game;
+    try { game = Game.from(record.options, record.moves.slice(0, step)); } catch { return say('這份棋譜有不能下的一手，後面看不了。', 'watch'); }
+    Object.assign(table, { cells: game.cells, turn: game.turn, last: game.last, past: [] });
+    $('.replay input').value = step;
+    const move = record.moves[step - 1];
+    $('.kid').textContent = `第 ${step} 手${step ? (move === PASS ? '，不下' : '') : ''}${record.notes[step] ? `　孩子寫：「${record.notes[step]}」` : ''}`;
+    draw();
+  }
+  main.onclick = ({ target }) => {
+    const button = target.closest('button');
+    if (!button) return;
+    if (button.dataset.brush) { table.brush = button.dataset.brush; if (table.show === 'breath') table.show = ''; say(table.brush === 'turn' ? `輪到${colorName(table.turn)}。` : ''); draw(); }
+    if (button.dataset.step) showStep(step + Number(button.dataset.step));
+    const action = button.dataset.do;
+    if (action === 'undo') { Object.assign(table, table.past.pop()); say(''); draw(); }
+    if (action === 'clear') { push(); Object.assign(table, { cells: new Array(table.size ** 2).fill(EMPTY), turn: BLACK, last: null, show: '' }); say('清空了。按「退回一步」可以拿回來。'); draw(); }
+    if (['breath', 'danger', 'count'].includes(action)) {
+      table.show = table.show === action ? '' : action;
+      looking = null;
+      say({ breath: '點一顆棋子，看它那一隊的氣。', danger: '有紅圈的棋子只剩一口氣。' }[table.show] ?? '');
+      draw();
+    }
+  };
+  $('select').onchange = ({ target }) => { $('.replay').hidden = true; reset(Number(target.value)); say(''); };
+  $('[data-load]').onchange = ({ target }) => {
+    const puzzle = course.flatMap((l) => l.puzzles).find((p) => p.id === target.value);
+    if (!puzzle) return;
+    const s = setup(puzzle);
+    $('.replay').hidden = true;
+    reset(s.size, s.cells.slice(), s.color);
+    // 打劫題要記得上一個盤面，才擋得住馬上搶回來。
+    if (puzzle.reply) { table.past = [{ cells: s.before.slice(), turn: 3 - s.color, last: null }]; table.last = s.last; draw(true); }
+    $('select').value = s.size;
+    say(puzzle.prompt);
+  };
+  $('.replay input').oninput = ({ target }) => showStep(Number(target.value));
+  $('input[type="file"]').onchange = async ({ target }) => {
+    try {
+      const sgf = fromSgf(await target.files[0].text());
+      record = { ...sgf, options: { size: sgf.size, mode: 'area', komi: sgf.komi, cells: sgf.cells, turn: sgf.turn } };
+      reset(sgf.size, sgf.cells.slice(), sgf.turn);
+      $('select').value = sgf.size;
+      $('.replay').hidden = false;
+      $('.replay input').max = sgf.moves.length;
+      const noted = Number(Object.keys(sgf.notes)[0]);
+      say(`打開了，共 ${sgf.moves.length} 手。${noted ? `孩子在第 ${noted} 手寫了想法。` : ''}`, 'good');
+      showStep(noted || 0);
+    } catch (error) { say(error.message, 'watch'); }
+    target.value = '';
+  };
+  build();
+  say(table.brush === 'turn' ? `輪到${colorName(table.turn)}。` : '');
+}
+
+function route() {
+  leave?.(); leave = null; main.onclick = null;
+  const [page, mode, at] = location.hash.slice(1).split('/');
+  const id = Number(page);
+  if (page === 'board') boardPage();
+  else { current = course[id - 1] ? id : current; if (mode === 'live') live(current, Number(at) || 0); else prep(current); }
+  const nav = page === 'board' ? 'board' : mode === 'live' ? 'live' : 'prep';
+  document.body.dataset.page = nav;
+  document.querySelector('[data-nav="prep"]').href = `#${current}`;
+  document.querySelector('[data-nav="live"]').href = `#${current}/live`;
+  document.querySelectorAll('[data-nav]').forEach((link) => { if (link.dataset.nav === nav) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
+}
+addEventListener('hashchange', () => { if (location.hash === '#main') return; const live = document.body.dataset.page === 'live'; route(); if (!live) scrollTo(0, 0); });
+route();
