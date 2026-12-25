@@ -2,7 +2,7 @@
 
 國小圍棋入門課。一個專案、兩個網站：
 
-- **學生站**（`index.html`）：羊羊老師先打招呼，然後是八堂課 32 題闖關、無限題、和三種電腦對手或同學下棋、自己的紀錄和走回去看。
+- **學生站**（`index.html`）：羊羊老師先打招呼，然後是八堂課 32 題闖關、無限題、和三種電腦對手或同學下棋、自己的紀錄和走回去看。選單左上角的「回到選棋」回到[八種棋共用的學生入口](https://yangyang-shengming.github.io/board-hub/)。
 - **老師站**（`teacher/`）：羊羊老師打招呼、發亮引導、第零章「學習地圖導覽」，然後是八堂備課稿（60 或 90 分鐘）、上課投影頁、示範棋盤、一頁 A4 帶課單。
 
 網址：學生站 https://yangyang-shengming.github.io/go/ ，老師站 https://yangyang-shengming.github.io/go/teacher/
