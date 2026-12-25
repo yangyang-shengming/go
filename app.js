@@ -52,11 +52,12 @@ function helloPage(k) {
   leave = meet(main, { ...hello[at], to: last ? `#home/${progress.nextPuzzle(data, course)?.lesson.id ?? 1}` : `#hello/${at + 1}` });
 }
 
-// ── 選單：只問一件事。有紀錄了，才多一顆「紀錄」。
+// ── 選單：只問一件事。有紀錄了，才多一顆「紀錄」。左上角回到八種棋共用的入口。
+const gamesHome = 'https://yangyang-shengming.github.io/board-hub/';
 function menu() {
   const been = Object.keys(data.puzzles).length || data.games.length;
   const choices = [['#home/next', BLACK, 'happy', '闖關'], ['#play', WHITE, 'calm', '下棋'], ...(been ? [['#log', BLACK, 'think', '紀錄']] : [])];
-  meet(main, { say: '今天想做什麼？', again: '#hello', show: (host) => {
+  meet(main, { say: '今天想做什麼？', again: '#hello', top: `<a class="back-games" href="${gamesHome}">${icons.back}回到選棋</a>`, show: (host) => {
     host.innerHTML = `<ul class="choose">${choices.map(([href, color, mood, name]) => `<li><a href="${href}">${pebble(color, { mood })}<b>${name}</b></a></li>`).join('')}</ul>`;
   } });
 }
