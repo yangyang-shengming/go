@@ -14,9 +14,27 @@ export function pebble(color, { mood = 'calm', text = '' } = {}) {
   return `<span class="pebble" data-color="${color}" data-mood="${mood}">${text ? `<b>${text}</b>` : `<svg viewBox="0 0 100 100" aria-hidden="true"><g class="eyes" fill="currentColor">${eyes}</g>${rest}</svg>`}</span>`;
 }
 // 中文標題只在標點後面換行，不把詞切開。
-export const soften = (text) => text.replace(/[，；。]/g, '$&<wbr>');
+export const soften = (text) => text.replaceAll(' ', '\u00a0').replace(/[，；。？]/g, '$&<wbr>');
 const glyph = (d) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const icons = {
   close: glyph('M6 6 18 18 M18 6 6 18'), back: glyph('M15 5 8 12 15 19'), next: glyph('M9 5 16 12 9 19'),
   sound: glyph('M4 10v4h3l5 4V6L7 10z M16 9.5q2 2.5 0 5 M18.5 7q4 5 0 10'), full: glyph('M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5'),
+  paper: glyph('M6 3h12v18H6z M9.5 9h5 M9.5 13.5h5'), screen: glyph('M3 4.5h18v12H3z M8.5 20.5h7'), board: glyph('M4 4h16v16H4z M4 12h16 M12 4v16'), house: glyph('M3.5 11.5 12 4l8.5 7.5 M6 10v10h12V10'),
 };
+
+// 每堂課一個畫面。zoom 是放得下幾條線，越小棋子越大。stones 是 [行, 列, 顏色, 表情或手數]，(0, 0) 在正中間。
+export const scenes = {
+  1: { zoom: 1.75, stones: [[0, 0, 1, 'calm']] },
+  2: { zoom: 3.3, stones: [[-1, 0, 1, 'happy'], [0, 0, 1, 'happy'], [1, 0, 1, 'happy']] },
+  3: { zoom: 3.3, stones: [[0, 0, 1, 'worry'], [-1, 0, 2, 'sly'], [0, -1, 2, 'sly'], [0, 1, 2, 'sly']] },
+  4: { zoom: 3.4, stones: [[1, -1, 1, 'think'], [0, -1, 2, 'calm'], [-1, 0, 2, 'calm'], [1, 0, 2, 'calm'], [0, 1, 2, 'calm']] },
+  5: { zoom: 3.3, stones: [[-1, 1, 1, 'think'], [0, 0, 1, 1, 'ghost'], [1, -1, 2, 2, 'ghost']] },
+  6: { zoom: 5.3, stones: [-2, -1, 0, 1, 2].flatMap((x) => [-1, 0, 1].filter((y) => y || Math.abs(x) !== 1).map((y) => [x, y, 1, ' '])) },
+  7: { zoom: 3.4, stones: [-1, 0, 1].flatMap((y) => [[-1, y, 1, 'think'], [1, y, 2, 'calm']]) },
+  8: { zoom: 3.4, stones: [[-1, 0, 1, 1], [0, 1, 2, 2], [1, 0, 1, 3], [0, -1, 2, 4], [-1, -1, 1, 5]] },
+};
+export function setScene(world, { zoom, stones }) {
+  world.style.setProperty('--zoom', zoom);
+  world.querySelector('.scene').innerHTML = stones.map(([x, y, color, face, ghost], k) => `<span class="spot ${ghost ?? ''}" style="--x:${x};--y:${y};--k:${k}">${pebble(color, typeof face === 'number' || face === ' ' ? { text: face } : { mood: face })}</span>`).join('');
+}
+export const world = '<div class="world" aria-hidden="true"><i class="grid"></i><div class="scene"></div></div>';

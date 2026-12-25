@@ -8,7 +8,9 @@ import { drills, make } from './makers.js';
 import { toSgf } from './sgf.js';
 import * as progress from './progress.js';
 import { hush } from './speak.js';
-import { icons, pebble, soften } from './pebble.js';
+import { icons, pebble, scenes, setScene, soften, world } from './pebble.js';
+import { meet } from './host.js';
+import { playGame, road } from './journey.js';
 
 const main = document.querySelector('#main'), $ = (selector, root = main) => root.querySelector(selector);
 const data = progress.load();
@@ -34,40 +36,52 @@ const modes = {
 const modeKey = ({ mode, target }) => (mode === 'capture' ? `capture-${target}` : mode);
 const modeName = (game) => modes[modeKey(game)]?.name ?? '下棋';
 
-// ── 首頁：整個畫面就是一張棋盤，一次只講一堂課。
-// zoom 是畫面裡放得下幾條線，越小棋子越大。stones 是 [行, 列, 顏色, 表情或手數]，(0, 0) 在正中間。
-const scenes = {
-  1: { zoom: 1.75, stones: [[0, 0, 1, 'calm']] },
-  2: { zoom: 3.3, stones: [[-1, 0, 1, 'happy'], [0, 0, 1, 'happy'], [1, 0, 1, 'happy']] },
-  3: { zoom: 3.3, stones: [[0, 0, 1, 'worry'], [-1, 0, 2, 'sly'], [0, -1, 2, 'sly'], [0, 1, 2, 'sly']] },
-  4: { zoom: 3.4, stones: [[1, -1, 1, 'think'], [0, -1, 2, 'calm'], [-1, 0, 2, 'calm'], [1, 0, 2, 'calm'], [0, 1, 2, 'calm']] },
-  5: { zoom: 3.3, stones: [[-1, 1, 1, 'think'], [0, 0, 1, 1, 'ghost'], [1, -1, 2, 2, 'ghost']] },
-  6: { zoom: 5.3, stones: [-2, -1, 0, 1, 2].flatMap((x) => [-1, 0, 1].filter((y) => y || Math.abs(x) !== 1).map((y) => [x, y, 1, ' '])) },
-  7: { zoom: 3.4, stones: [-1, 0, 1].flatMap((y) => [[-1, y, 1, 'think'], [1, y, 2, 'calm']]) },
-  8: { zoom: 3.4, stones: [[-1, 0, 1, 1], [0, 1, 2, 2], [1, 0, 1, 3], [0, -1, 2, 4], [-1, -1, 1, 5]] },
-};
 const startOf = (lesson) => lesson.puzzles.find((p) => !data.puzzles[p.id])?.id ?? `${lesson.id}A`;
 
+// ── 第一次來：羊羊老師打招呼，一次一句。
+const hello = [
+  { say: '嗨，我是羊羊老師。', reply: '嗨！' },
+  { say: '歡迎來到圍棋的世界。', reply: '我來了' },
+  { say: '這顆棋子，會一直陪你走。', reply: '嗨，棋子', show: (host) => { host.innerHTML = `<div class="friend">${pebble(BLACK, { mood: 'happy' })}</div>`; } },
+  { say: '終點在這裡：自己下完一盤棋。', reply: '我想試試', show: (host) => playGame(host) },
+  { say: '路有八堂課，一次走一步就好。', reply: '走吧', show: (host) => road(host) },
+];
+function helloPage(k) {
+  const at = hello[k] ? k : 0, last = at === hello.length - 1;
+  if (last && !data.prefs.met) { data.prefs.met = true; keep(); }
+  leave = meet(main, { ...hello[at], to: last ? `#home/${progress.nextPuzzle(data, course)?.lesson.id ?? 1}` : `#hello/${at + 1}` });
+}
+
+// ── 選單：只問一件事。有紀錄了，才多一顆「紀錄」。
+function menu() {
+  const been = Object.keys(data.puzzles).length || data.games.length;
+  const choices = [['#home/next', BLACK, 'happy', '闖關'], ['#play', WHITE, 'calm', '下棋'], ...(been ? [['#log', BLACK, 'think', '紀錄']] : [])];
+  meet(main, { say: '今天想做什麼？', again: '#hello', show: (host) => {
+    host.innerHTML = `<ul class="choose">${choices.map(([href, color, mood, name]) => `<li><a href="${href}">${pebble(color, { mood })}<b>${name}</b></a></li>`).join('')}</ul>`;
+  } });
+}
+
+// ── 一堂課：一個畫面、一顆按鈕。要換別堂，按「第 N 堂」。
 function home(asked) {
   const next = progress.nextPuzzle(data, course), started = Object.keys(data.puzzles).length > 0;
   main.className = 'home';
-  main.innerHTML = `<div class="world" aria-hidden="true"><i class="grid"></i><div class="scene"></div></div>
-    <section class="hero"></section>
-    <ol class="trail" aria-label="八堂課">${course.map((lesson) => {
-      const done = progress.lessonDone(data, lesson);
-      return `<li><button type="button" data-lesson="${lesson.id}" data-color="${lesson.id % 2 ? 1 : 2}" style="--done:${done}" aria-label="第 ${lesson.id} 堂 ${lesson.title}，做完 ${done} 題"><b>${lesson.id}</b></button></li>`;
-    }).join('')}</ol>`;
-  const drill = started ? '<a class="quiet" href="#drill">隨便練一題</a>' : '';
+  main.innerHTML = `${world}<section class="hero"></section>
+    <dialog class="lessons" aria-label="選一堂課"><div class="picker"></div>${started ? '<a class="quiet" href="#drill">隨便練一題</a>' : ''}</dialog>`;
+  const dialog = $('dialog');
+  road($('.picker'), { link: (n) => `#home/${n}`, label: (l) => `第 ${l.id} 堂 ${l.title}，做完 ${progress.lessonDone(data, l)} 題`, done: (l) => progress.lessonDone(data, l) });
   const show = (lesson) => {
-    const scene = scenes[lesson?.id ?? 2], done = lesson && progress.lessonDone(data, lesson);
-    $('.world').style.setProperty('--zoom', scene.zoom);
-    $('.scene').innerHTML = scene.stones.map(([x, y, color, face, ghost], k) => `<span class="spot ${ghost ?? ''}" style="--x:${x};--y:${y};--k:${k}">${pebble(color, typeof face === 'number' || face === ' ' ? { text: face } : { mood: face })}</span>`).join('');
+    const done = lesson && progress.lessonDone(data, lesson);
+    setScene($('.world'), scenes[lesson?.id ?? 2]);
     $('.hero').innerHTML = lesson
-      ? `<p>第 ${lesson.id} 堂</p><h1>${soften(lesson.title)}</h1><div class="go"><a class="primary" href="#${startOf(lesson)}">${done === 4 ? '再玩一次' : done ? '繼續' : '開始'}</a>${drill}</div>`
-      : `<h1>八堂課<wbr>都走完了</h1><div class="go"><a class="primary" href="#play">下一盤棋</a>${drill}</div>`;
-    main.querySelectorAll('[data-lesson]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.lesson) === lesson?.id));
+      ? `<button type="button" class="which" aria-haspopup="dialog">第 ${lesson.id} 堂</button><h1>${soften(lesson.title)}</h1><div class="go"><a class="primary" href="#${startOf(lesson)}">${done === 4 ? '再玩一次' : done ? '繼續' : '開始'}</a></div>`
+      : `<button type="button" class="which" aria-haspopup="dialog">八堂課</button><h1>八堂課<wbr>都走完了</h1><div class="go"><a class="primary" href="#play">下一盤棋</a><a class="quiet" href="#drill">隨便練一題</a></div>`;
+    $('.which').onclick = () => dialog.showModal();
   };
-  $('.trail').addEventListener('click', (event) => { const button = event.target.closest('button'); if (button) show(course[button.dataset.lesson - 1]); });
+  dialog.onclick = (event) => {
+    const picked = event.target.closest('[data-lesson]');
+    if (picked) { event.preventDefault(); history.replaceState(null, '', picked.hash); show(course[picked.dataset.lesson - 1]); }
+    if (picked || event.target === dialog) dialog.close();
+  };
   show(course[asked - 1] ?? next?.lesson);
 }
 
@@ -116,7 +130,7 @@ function drillPage() {
   }
   for (let k = 0; !puzzle && k < 5; k++) { if (drillKind === 'mix') kind = pick(open); puzzle = make(kind, Math.floor(Math.random() * 2 ** 31)); }
   const total = Object.values(data.days[progress.today()] ?? {}).length ? data.days[progress.today()].drills ?? 0 : 0;
-  frame('#home', `<label class="kind"><select aria-label="想練哪一種">${[['mix', '混合'], ...Object.entries(drills).map(([key, d]) => [key, d.name])].map(([key, name]) => {
+  frame('#home/next', `<label class="kind"><select aria-label="想練哪一種">${[['mix', '混合'], ...Object.entries(drills).map(([key, d]) => [key, d.name])].map(([key, name]) => {
       const locked = key !== 'mix' && !open.includes(key);
       return `<option value="${key}" ${key === drillKind ? 'selected' : ''} ${locked ? 'disabled' : ''}>${name}${locked ? `（第 ${drills[key].lesson} 堂）` : ''}</option>`;
     }).join('')}</select></label><p class="where">今天 <b class="today">${total}</b> 題</p>`);
@@ -421,11 +435,9 @@ function route() {
   leave?.(); leave = null;
   hush();
   const [page, a, b] = decodeURIComponent(location.hash.slice(1) || 'home').split('/');
-  const known = { home: () => home(Number(a)), drill: drillPage, play: () => playSetup(a, b), game: () => (data.draft ? gamePage() : playSetup()), log: () => (a ? replayPage(a) : logPage()) };
+  const known = { home: () => (a ? home(Number(a)) : data.prefs.met ? menu() : helloPage(0)), hello: () => helloPage(Number(a)), drill: drillPage, play: () => playSetup(a, b), game: () => (data.draft ? gamePage() : playSetup()), log: () => (a ? replayPage(a) : logPage()) };
   if (findPuzzle(page)) puzzlePage(page); else (known[page] ?? known.home)();
-  const nav = findPuzzle(page) || !known[page] ? 'home' : page === 'game' ? 'play' : page;
-  document.body.dataset.page = main.className;
-  document.querySelectorAll('[data-nav]').forEach((link) => { if (link.dataset.nav === nav) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
+  document.body.dataset.page = main.className.split(' ')[0];
 }
 addEventListener('hashchange', () => { if (location.hash === '#main') return; route(); scrollTo(0, 0); });
 route();
