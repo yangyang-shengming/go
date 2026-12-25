@@ -28,7 +28,6 @@ nav a { display: grid; place-items: center; min-height: 44px; padding: 0 12px; b
 nav a[aria-current] { background: var(--ink); color: #fff; }
 main { flex: 1; padding-block: 8px 32px; outline: none; }
 footer { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; padding-block: 14px; color: var(--soft); font-size: .88rem; }
-footer a { padding: 10px 0; font-weight: 700; }
 .warn { margin-block: 6px; padding-block: 10px; background: #fbe4df; border-radius: 12px; }
 
 /* 棋盤 */
